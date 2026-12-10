@@ -1,20 +1,21 @@
 name: iOS test
 
-# Separate workflow so Android-only and worker-only PRs never start a macos-26 runner.
+# The selection job keeps unrelated changes off macos-26 runners.
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-test.yml"
   push:
     branches: [main, dev]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-test.yml"
 
 jobs:
+  affected:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/affected.yml
+
   ios-test:
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.skip-ios != 'true' }}
     runs-on: macos-26
 
     steps:
