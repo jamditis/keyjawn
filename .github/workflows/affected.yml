@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         id: checkout
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -31,7 +31,7 @@ jobs:
         id: paths
         if: steps.checkout.outcome == 'success'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         shell: bash
         run: |
           if changed=$(git diff --name-only --no-renames -z "$BASE_SHA" "$GITHUB_SHA" -- | python3 -c '
@@ -52,8 +52,7 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           token: ''
-          base: ${{ github.event.before || '' }}
-          ref: ${{ github.event_name == 'push' && github.sha || '' }}
+          base: ${{ github.event.pull_request.base.sha }}
           filters: |
             android_unaffected: '{ios/**,website/**,worker/**,docs/**/*.md}'
             ios_unaffected: '{app/**,gradle/**,website/**,worker/**,docs/**/*.md}'
