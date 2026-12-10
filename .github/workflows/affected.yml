@@ -1,0 +1,74 @@
+name: Select affected tests
+
+on:
+  workflow_call:
+    outputs:
+      skip-android:
+        value: ${{ jobs.classify.outputs.skip-android }}
+      skip-ios:
+        value: ${{ jobs.classify.outputs.skip-ios }}
+      skip-worker:
+        value: ${{ jobs.classify.outputs.skip-worker }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      skip-android: ${{ steps.scope.outputs.skip-android }}
+      skip-ios: ${{ steps.scope.outputs.skip-ios }}
+      skip-worker: ${{ steps.scope.outputs.skip-worker }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Count paths in the exact diff
+        id: paths
+        if: steps.checkout.outcome == 'success'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          if changed=$(git diff --name-only --no-renames -z "$BASE_SHA" "$GITHUB_SHA" -- | python3 -c '
+          import sys
+
+          # The path action logs matched filenames.
+          paths = sys.stdin.buffer.read()
+          if b"\r" in paths or b"\n" in paths:
+              raise SystemExit(1)
+          print(paths.count(b"\0"))
+          ') && [[ "$changed" -gt 0 ]]; then
+            printf 'count=%s\n' "$changed" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Select affected tests
+        id: changes
+        if: steps.paths.outputs.count != ''
+        continue-on-error: true
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          token: ''
+          base: ${{ github.event.pull_request.base.sha }}
+          filters: |
+            android_unaffected: '{ios/**,website/**,worker/**,docs/**/*.md}'
+            ios_unaffected: '{app/**,gradle/**,website/**,worker/**,docs/**/*.md}'
+            worker_unaffected: '{app/**,gradle/**,ios/**,website/**,docs/**/*.md}'
+      - name: Confirm each skip against the complete diff
+        id: scope
+        if: steps.changes.outcome == 'success'
+        env:
+          CHANGED_COUNT: ${{ steps.paths.outputs.count }}
+          ANDROID_UNAFFECTED: ${{ steps.changes.outputs.android_unaffected_count }}
+          IOS_UNAFFECTED: ${{ steps.changes.outputs.ios_unaffected_count }}
+          WORKER_UNAFFECTED: ${{ steps.changes.outputs.worker_unaffected_count }}
+        shell: bash
+        run: |
+          {
+            if [[ "$CHANGED_COUNT" -eq "$ANDROID_UNAFFECTED" ]]; then printf 'skip-android=true\n'; fi
+            if [[ "$CHANGED_COUNT" -eq "$IOS_UNAFFECTED" ]]; then printf 'skip-ios=true\n'; fi
+            if [[ "$CHANGED_COUNT" -eq "$WORKER_UNAFFECTED" ]]; then printf 'skip-worker=true\n'; fi
+          } >> "$GITHUB_OUTPUT"

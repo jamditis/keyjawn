@@ -8,7 +8,14 @@ on:
     branches: [main]
 
 jobs:
+  affected:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/affected.yml
+
   worker-tests:
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.skip-worker != 'true' }}
     runs-on: ubuntu-latest
 
     defaults:
@@ -32,6 +39,8 @@ jobs:
         run: python -m pytest tests/ -q
 
   build:
+    needs: affected
+    if: ${{ !cancelled() && needs.affected.outputs.skip-android != 'true' }}
     runs-on: ubuntu-latest
 
     steps:
